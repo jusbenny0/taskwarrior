@@ -1169,6 +1169,71 @@ class Test2577(TestCase):
         self.assertIn("one", out)
 
 
+class Test2478(TestCase):
+    def setUp(self):
+        self.t = Task()
+        self.t("add project:x open task")
+        self.t("add done task")
+        self.t("2 done")
+        self.t("add deleted task")
+        self.t("3 delete rc.confirmation:no")
+        self.t("add waiting task wait:2099-01-01")
+
+    def test_negated_status_loads_all_tasks(self):
+        """2478: Negated status filters must not use the pending-only shortcut"""
+        cases = (
+            ("status.not:pending", "3\n"),
+            ("status.isnt:pending", "3\n"),
+            ("status.hasnt:pending", "3\n"),
+            ("status.noword:pending", "3\n"),
+            ("status != pending", "3\n"),
+            ("status !== pending", "3\n"),
+            ("status !~ pending", "3\n"),
+            ("status.not:completed", "3\n"),
+            ("status.not:waiting", "3\n"),
+            ("status.isnt:waiting", "3\n"),
+            ("status.hasnt:waiting", "3\n"),
+            ("status.not:recurring", "4\n"),
+            ("stat.not:pending", "3\n"),
+            ("status.not:pending description:done", "1\n"),
+            ("status.not:completed description:pending", "0\n"),
+        )
+        for expr, expected in cases:
+            with self.subTest(expr=expr):
+                code, out_gc_on, err_gc_on = self.t(
+                    f"rc.verbose:nothing rc.debug:1 rc.gc:on {expr} count"
+                )
+                code, out_gc_off, err_gc_off = self.t(
+                    f"rc.verbose:nothing rc.debug:1 rc.gc:off {expr} count"
+                )
+                self.assertEqual(out_gc_on, expected)
+                self.assertEqual(out_gc_on, out_gc_off)
+                self.assertIn("[all tasks]", err_gc_on)
+
+    def test_positive_status_keeps_pending_only_shortcut(self):
+        """2478: Non-negated status filters and +PENDING keep the pending-only shortcut"""
+        cases = (
+            ("status:pending", "1\n"),
+            ("status:waiting", "1\n"),
+            ("status:pending project.not:x", "0\n"),
+            ("+PENDING", "1\n"),
+            ("+ACTIVE", "0\n"),
+            ("+PENDING project.not:x", "0\n"),
+            ("1", "1\n"),
+        )
+        for expr, expected in cases:
+            with self.subTest(expr=expr):
+                code, out_gc_on, err_gc_on = self.t(
+                    f"rc.verbose:nothing rc.debug:1 rc.gc:on {expr} count"
+                )
+                code, out_gc_off, err_gc_off = self.t(
+                    f"rc.verbose:nothing rc.debug:1 rc.gc:off {expr} count"
+                )
+                self.assertEqual(out_gc_on, expected)
+                self.assertEqual(out_gc_on, out_gc_off)
+                self.assertIn("[pending only]", err_gc_on)
+
+
 if __name__ == "__main__":
     from simpletap import TAPTestRunner
 

@@ -154,9 +154,9 @@ bool Filter::hasFilter() const {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// If the filter contains no 'or', 'xor' or 'not' operators, and only includes
-// status values 'pending', 'waiting' or 'recurring', then the filter is
-// guaranteed to only need data from pending.data.
+// If the filter contains no 'or', 'xor' or 'not' operators, does not negate
+// 'status', and only includes status values 'pending', 'waiting' or 'recurring',
+// then the filter is guaranteed to only need data from pending.data.
 bool Filter::pendingOnly() const {
   // When GC is off, there are no shortcuts.
   if (!Context::getContext().config.getBoolean("gc")) return false;
@@ -178,6 +178,7 @@ bool Filter::pendingOnly() const {
   int countNot = 0;
   bool pendingTag = false;
   bool activeTag = false;
+  bool prevIsStatus = false;
 
   for (const auto& a : Context::getContext().cli2._args) {
     if (a.hasTag("FILTER")) {
@@ -187,10 +188,15 @@ bool Filter::pendingOnly() const {
       if (a._lextype == Lexer::Type::op && raw == "or") ++countOr;
       if (a._lextype == Lexer::Type::op && raw == "xor") ++countXor;
       if (a._lextype == Lexer::Type::op && raw == "not") ++countNot;
+      if (prevIsStatus && a._lextype == Lexer::Type::op &&
+          (raw == "!=" || raw == "!==" || raw == "!~"))
+        ++countNot;
       if (a._lextype == Lexer::Type::dom && canonical == "status") ++countStatus;
       if (raw == "pending") ++countPending;
       if (raw == "waiting") ++countWaiting;
       if (raw == "recurring") ++countRecurring;
+
+      prevIsStatus = (a._lextype == Lexer::Type::dom && canonical == "status");
     }
   }
 
